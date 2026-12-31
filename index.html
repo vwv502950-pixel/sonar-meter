@@ -1,113 +1,70 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>قارئ الفواتير</title>
+<title>مقياس المسافة بالصوت</title>
+<meta name="claude:search" content="أداة تجريبية تقيس المسافة إلى جدار بصدى الصوت عبر سماعة الهاتف وميكروفونه. تعمل بمعايرة ثم قياس.">
 <style>
-:root{color-scheme:light;--bg:#e9eef0;--card:#fff;--ink:#14262e;--mute:#52666e;--accent:#0b6e69;--on:#fff;--ok:#1b7f3b;--warn:#c62828}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b20;--card:#182a31;--ink:#e6f0f2;--mute:#9fb4bb;--accent:#4cc3b8;--on:#06201e;--ok:#5fd17e;--warn:#ff8a80}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Naskh Arabic",Tahoma,sans-serif;line-height:1.7;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-main{max-width:640px;margin:auto;padding:20px 16px 40px}
-h1{margin:0;font-size:1.8rem}
-p{color:var(--mute);margin:6px 0}
-select,button,.pick,textarea{font:inherit;width:100%;border-radius:10px;margin-top:10px;padding:12px}
-select,textarea{background:var(--card);color:var(--ink);border:1px solid var(--mute)}
-button,.pick{display:block;text-align:center;border:0;background:var(--accent);color:var(--on);font-weight:bold;cursor:pointer}
+:root{--bg:#fff;--fg:#17202a;--ac:#0b6e69;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11161b;--fg:#e8edf0;--ac:#4cc9c0;--on:#08201f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#11161b;--fg:#e8edf0;--ac:#4cc9c0;--on:#08201f;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:17px/1.7 system-ui,sans-serif;margin:0;padding:20px;text-align:center}
+button{font:inherit;padding:14px;width:100%;max-width:320px;margin:6px;border:0;border-radius:12px;background:var(--ac);color:var(--on)}
 button:disabled{opacity:.4}
-input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-img{max-width:100%;margin-top:12px;border-radius:10px;display:none}
-progress{width:100%;margin-top:10px;accent-color:var(--accent)}
-textarea{min-height:200px}
-#checks{margin-top:12px;padding:0;list-style:none}
-#checks li{background:var(--card);border-radius:10px;padding:10px 12px;margin-top:8px}
-.ok{color:var(--ok)}.bad{color:var(--warn)}
-</style>
-</head>
-<body>
-<main>
-<h1>قارئ الفواتير</h1>
-<p>يعمل داخل جهازك دون إنترنت، ولا تُرسل الفاتورة إلى أي خادم.</p>
-<select id="lang" aria-label="لغة النص">
-<option value="ara+eng">عربي وإنجليزي</option>
-<option value="ara">عربي</option>
-<option value="eng">إنجليزي</option>
-</select>
-<label class="pick">اختر صورة أو التقطها<input type="file" id="file" accept="image/*"></label>
-<img id="preview" alt="الصورة المختارة">
-<button id="run" disabled>استخرج النص</button>
-<progress id="bar" max="1" value="0" hidden></progress>
-<p id="status" role="status"></p>
-<ul id="checks"></ul>
-<textarea id="out" dir="auto" placeholder="يظهر النص هنا، ويمكنك تصحيحه قبل الحفظ"></textarea>
-<button id="save" disabled>احفظ ملف TXT</button>
-<button id="copy" disabled>انسخ النص</button>
-</main>
-<script src="tesseract.min.js"></script>
+#d{font-size:56px;font-weight:700;margin:16px}
+</style></head><body>
+<h2>مقياس المسافة بالصوت</h2>
+<p>ارفع صوت الوسائط للأقصى، وانزع السماعات. اعمل في مكان هادئ.</p>
+<button id="c">1. معايرة (وجّه الهاتف لفراغ مفتوح)</button>
+<button id="m" disabled>2. قياس (وجّهه نحو الجدار)</button>
+<div id="d">—</div><p id="s"></p>
 <script>
-const $=id=>document.getElementById(id), img=$('preview');
-let ready=false,busy=false,worker=null,workerLang=null;
-const toWest=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-function refresh(){
-  $('run').disabled=!ready||busy;
-  $('save').disabled=$('copy').disabled=!$('out').value.trim();
+const $=i=>document.getElementById(i);let base=null,ctx;
+async function capture(){
+ const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ ctx=ctx||new AudioContext();await ctx.resume();
+ const sr=ctx.sampleRate,n=Math.round(sr*.004),chirp=new Float32Array(n),T=n/sr;
+ for(let i=0;i<n;i++){const t=i/sr;chirp[i]=Math.sin(2*Math.PI*(3000*t+5000*t*t/(2*T)))*Math.sin(Math.PI*i/n)}
+ const buf=ctx.createBuffer(1,n,sr);buf.copyToChannel(chirp,0);
+ const src=ctx.createMediaStreamSource(stream),proc=ctx.createScriptProcessor(4096,1,1),parts=[];
+ proc.onaudioprocess=e=>parts.push(e.inputBuffer.getChannelData(0).slice());
+ src.connect(proc);proc.connect(ctx.destination);
+ const t0=ctx.currentTime+.5;
+ for(let k=0;k<8;k++){const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start(t0+k*.2)}
+ await new Promise(r=>setTimeout(r,2500));
+ proc.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());
+ const x=new Float32Array(parts.length*4096);parts.forEach((p,i)=>x.set(p,i*4096));
+ const env=new Float32Array(x.length-n);
+ for(let i=0;i<env.length;i++){let a=0;for(let j=0;j<n;j++)a+=x[i+j]*chirp[j];env[i]=Math.abs(a)}
+ let max=0;for(const v of env)if(v>max)max=v;
+ const L=Math.round(sr*.022),avg=new Float32Array(L),step=Math.round(sr*.2);
+ let i=0,count=0;
+ while(i<env.length-L&&env[i]<max*.5)i++;
+ while(i<env.length-L&&count<8){
+  let p=i;for(let j=i;j<Math.min(i+n*2,env.length-L);j++)if(env[j]>env[p])p=j;
+  for(let j=0;j<L;j++)avg[j]+=env[p+j]/env[p];
+  count++;i=p+step-n;
+  while(i<env.length-L&&env[i]<max*.3)i++;
+ }
+ if(count<3)throw new Error('weak');
+ return{sr,avg:avg.map(v=>v/count)};
 }
-$('file').onchange=e=>{
-  const f=e.target.files[0]; if(!f)return;
-  ready=false; $('checks').innerHTML=''; refresh();
-  img.onload=()=>{ready=true;img.style.display='block';$('status').textContent='';refresh()};
-  img.onerror=()=>{$('status').textContent='تعذر فتح الصورة. جرّب صورة jpg أو png.'};
-  img.src=URL.createObjectURL(f);
-};
-async function getWorker(lang){
-  if(worker&&workerLang===lang) return worker;
-  if(worker) await worker.terminate();
-  if(typeof Tesseract==='undefined') throw new Error('المكتبة غير محمّلة. تأكد من رفع مجلد core و lang إلى المستودع.');
-  worker=await Tesseract.createWorker(lang,1,{
-    workerPath:'worker.min.js',
-    corePath:'./',
-    langPath:'./',
-    logger:m=>{if(m.status==='recognizing text'){$('bar').value=m.progress;$('status').textContent='جارٍ القراءة…'}}
-  });
-  workerLang=lang;return worker;
-}
-// التحقق من الحقول الأساسية: وجودها وصيغتها
-function verify(text){
-  const t=toWest(text), out=[];
-  const inv=t.match(/INV-\d{4}-\d{3,6}/i)||t.match(/رقم\s*الفاتورة[^\d]{0,15}(\d{3,})/);
-  out.push(inv?{ok:true,msg:'رقم الفاتورة: '+(inv[0])}:{ok:false,msg:'رقم الفاتورة غير موجود أو غير مقروء'});
-  const dt=t.match(/\d{2}\/\d{2}\/\d{4}/);
-  out.push(dt?{ok:true,msg:'التاريخ: '+dt[0]}:{ok:false,msg:'التاريخ غير مكتمل بصيغة يوم/شهر/سنة'});
-  const tot=t.match(/(?:الإجمالي|الاجمالي|المجموع الكلي)[^\d]{0,20}([\d][\d.,\s]*\d)/);
-  const val=tot?parseFloat(tot[1].replace(/[\s,]/g,'')):NaN;
-  out.push(!isNaN(val)&&val>=10?{ok:true,msg:'الإجمالي: '+val}:{ok:false,msg:'الإجمالي غير مقروء أو مشبوه، راجعه يدويًا'});
-  out.push({ok:false,msg:'مطابقة مجموع الصفوف مع الإجمالي: غير متاحة في هذه النسخة، راجع الجدول يدويًا'});
-  return out;
-}
-function show(list){
-  $('checks').innerHTML=list.map(c=>`<li class="${c.ok?'ok':'bad'}">${c.ok?'✅':'⚠️'} ${c.msg}</li>`).join('');
-}
-$('run').onclick=async()=>{
-  busy=true;refresh();$('bar').hidden=false;$('bar').value=0;
-  try{
-    const w=await getWorker($('lang').value);
-    const {data}=await w.recognize(img.src);
-    $('out').value=data.text.trim();
-    show(verify(data.text));
-    $('status').textContent='انتهت القراءة. راجع التحذيرات قبل الحفظ.';
-  }catch(err){
-    $('status').textContent='خطأ: '+(err.message||err);
-  }finally{
-    busy=false;$('bar').hidden=true;refresh();
+async function run(cal){
+ $('c').disabled=$('m').disabled=true;$('s').textContent='الميكروفون يسجّل… لا تحرّك الهاتف';
+ try{
+  const r=await capture();
+  if(cal){base=r;$('s').textContent='تمت المعايرة. الآن وجّه الهاتف نحو الجدار.';$('d').textContent='—'}
+  else{
+   const from=Math.round(r.sr*.0018);let p=from,sum=0;
+   const diff=r.avg.map((v,i)=>Math.max(0,v-base.avg[i]));
+   for(let i=from;i<diff.length;i++){sum+=diff[i];if(diff[i]>diff[p])p=i}
+   const q=diff[p]/(sum/(diff.length-from)+1e-9);
+   if(q<3){$('d').textContent='—';$('s').textContent='لم أجد صدى واضحاً. جرّب من مسافة 1 متر.'}
+   else{$('d').textContent=(p/r.sr*343/2).toFixed(2)+' م';$('s').textContent='تقدير تقريبي. قارنه بشريط القياس.'}
   }
-};
-$('out').oninput=refresh;
-$('save').onclick=()=>{
-  const a=document.createElement('a');a.download='invoice.txt';
-  a.href=URL.createObjectURL(new Blob([$('out').value],{type:'text/plain;charset=utf-8'}));a.click();
-};
-$('copy').onclick=()=>navigator.clipboard.writeText($('out').value);
-</script>
-</body>
-</html>
+ }catch(e){
+  $('s').textContent=e.message==='weak'?'الصوت ضعيف جداً. ارفع مستوى الوسائط.':'تعذّر استعمال الميكروفون. اسمح للمتصفح باستعمال الميكروفون ثم أعد المحاولة.';
+ }
+ $('c').disabled=false;$('m').disabled=!base;
+}
+$('c').onclick=()=>run(true);$('m').onclick=()=>run(false);
+</script></body></html>
