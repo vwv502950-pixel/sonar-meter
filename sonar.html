@@ -17,7 +17,7 @@ button:disabled{opacity:.4}
 <button id="c">1. معايرة (وجّه الهاتف لفراغ مفتوح)</button>
 <select id="w" style="font:inherit;padding:10px;width:100%;max-width:320px"><option value="0">الجدار الأمامي</option><option value="1">الجدار الأيمن</option><option value="2">الجدار الخلفي</option><option value="3">الجدار الأيسر</option></select>
 <button id="m" disabled>2. قياس الجدار المختار</button>
-<div id="d">—</div><p id="s"></p><svg id="map" viewBox="0 0 300 300" style="width:100%;max-width:360px;direction:ltr" fill="currentColor" font-size="14" text-anchor="middle"></svg>
+<div id="d">—</div><p id="s"></p><svg id="map" viewBox="0 0 300 305" style="width:100%;max-width:360px;direction:ltr" fill="currentColor" font-size="14" text-anchor="middle"></svg>
 <script>
 const $=i=>document.getElementById(i);let base=null,ctx;
 async function capture(){
@@ -52,15 +52,25 @@ async function capture(){
 async function run(cal){
  $('c').disabled=$('m').disabled=true;$('s').textContent='الميكروفون يسجّل… لا تحرّك الهاتف';
  try{
-  const r=await capture();
-  if(cal){base=r;$('s').textContent='تمت المعايرة. الآن وجّه الهاتف نحو الجدار.';$('d').textContent='—'}
+  if(cal){base=await capture();$('s').textContent='تمت المعايرة. الآن وجّه الهاتف نحو الجدار.';$('d').textContent='—'}
   else{
-   const from=Math.round(r.sr*.0018);let p=from,sum=0;
-   const diff=r.avg.map((v,i)=>Math.max(0,v-base.avg[i]));
-   for(let i=from;i<diff.length;i++){sum+=diff[i];if(diff[i]>diff[p])p=i}
-   const q=diff[p]/(sum/(diff.length-from)+1e-9);
-   if(q<3){$('d').textContent='—';$('s').textContent='لم أجد صدى واضحاً. جرّب من مسافة 1 متر.'}
-   else{const v=p/r.sr*343/2,k=+$('w').value;$('d').textContent=v.toFixed(2)+' م';dist[k]=v;draw();const nx=dist.findIndex(x=>x==null);if(nx>=0)$('w').value=nx;$('s').textContent='تقدير تقريبي. قارنه بشريط القياس.'}
+   const vals=[];
+   for(let n=0;n<3;n++){
+    $('s').textContent='قياس '+(n+1)+' من 3… لا تحرّك الهاتف';
+    const r=await capture(),from=Math.round(r.sr*.0035);
+    const diff=r.avg.map((v,i)=>i<from?0:Math.max(0,v-base.avg[i])*i/r.sr);
+    let p=from,sum=0;
+    for(let i=from;i<diff.length;i++){sum+=diff[i];if(diff[i]>diff[p])p=i}
+    if(diff[p]/(sum/(diff.length-from)+1e-9)>=3)vals.push(p/r.sr*343/2);
+   }
+   vals.sort((x,y)=>x-y);
+   if(vals.length<2){$('d').textContent='—';$('s').textContent='لم أجد صدى واضحاً. أعد المحاولة.'}
+   else{
+    const v=vals.length==3?vals[1]:(vals[0]+vals[1])/2,k=+$('w').value;
+    $('d').textContent=v.toFixed(2)+' م';dist[k]=v;draw();
+    $('s').textContent='القراءات: '+vals.map(x=>x.toFixed(2)).join(' ، ')+(vals[vals.length-1]-vals[0]>.25?' — غير ثابتة، لا تعتمد عليها.':'');
+    const nx=dist.findIndex(x=>x==null);if(nx>=0)$('w').value=nx;
+   }
   }
  }catch(e){
   $('s').textContent=e.message==='weak'?'الصوت ضعيف جداً. ارفع مستوى الوسائط.':'تعذّر استعمال الميكروفون. اسمح للمتصفح باستعمال الميكروفون ثم أعد المحاولة.';
